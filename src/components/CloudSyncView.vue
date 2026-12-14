@@ -12,7 +12,7 @@ import WinExpander from './WinExpander.vue'
 import MotionProgressRing from './MotionProgressRing.vue'
 
 const app = useAppStore()
-const CLOUD_SYNC_POLICY_URL = 'https://kkeygenn.feishu.cn/wiki/ZbgVwYBjliWSoakinFbcqt40n8k'
+const CLOUD_SYNC_POLICY_URL = 'https://docs.snakekiss.com/latest#/sync'
 const supported = ref(true)
 const loading = ref(true)
 const loaded = ref(false)

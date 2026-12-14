@@ -4,8 +4,8 @@ import * as versionRules from './featureVersions.js'
 
 export const ACCOUNT_SWITCHING_VERSION = versionRules.ACCOUNT_SWITCHING_VERSION
 export const supportsAccountSwitching = versionRules.supportsAccountSwitching
-export const ACCOUNT_SWITCHING_HELP = 'https://kkeygenn.feishu.cn/wiki/J0V4wbm3Bi5LOVkEN7wcvwSEn0e#doxcnkZhq60pvSqmqpkz9ICeMHe'
-export const ACCOUNT_SWITCHING_GAME_HELP = 'https://kkeygenn.feishu.cn/wiki/J0V4wbm3Bi5LOVkEN7wcvwSEn0e#share-HtZ1dmClKomeogxEgrycpnnnnVf'
+export const ACCOUNT_SWITCHING_HELP = 'https://docs.snakekiss.com/latest#/index/switch'
+export const ACCOUNT_SWITCHING_GAME_HELP = 'https://docs.snakekiss.com/latest#/index/switch'
 
 export function recentAccounts(accounts = []) {
   return [...accounts].sort((left, right) => (Number(right.last_login_time) || 0) - (Number(left.last_login_time) || 0))
