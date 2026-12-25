@@ -50,7 +50,7 @@ function distributionFor(result) {
           <WinSelect id="import-distribution-id" :model-value="importing.selectedDistribution.value" placeholder="请选择游戏版本" :disabled="importing.busy.value" :options="distributionOptions" @update:model-value="importing.setDistribution" />
         </template>
         <template v-if="state.mode === 'wine'">
-          <div class="install-path-field"><FolderOpen :size="16" /><span>选择已安装游戏的 Wine 容器或文件夹</span><button class="inline-command" :disabled="importing.busy.value || !state.draft.game_id" @click="importing.chooseWineFolder">扫描目录</button></div>
+          <div class="install-path-field"><FolderOpen :size="16" /><span>选择已有游戏的 Wine 容器、应用目录或文件夹</span><button class="inline-command" :disabled="importing.busy.value || !state.draft.game_id" @click="importing.chooseWineFolder">扫描目录</button></div>
           <div v-if="state.wineCandidates.length" class="switching-table-wrap game-import-candidates">
             <label v-for="(candidate, index) in state.wineCandidates" :key="candidate.path" class="install-path-field">
               <input type="radio" name="wine-candidate" :checked="state.wineCandidate === index" :disabled="importing.busy.value" @change="importing.selectWineCandidate(index)" />
@@ -60,10 +60,11 @@ function distributionFor(result) {
           <template v-if="selectedWine">
             <label class="game-import-game-label" for="wine-runtime">运行时</label>
             <WinSelect id="wine-runtime" :model-value="String(state.wineRuntime)" :disabled="importing.busy.value" :options="[{ value: '-1', label: '选择 Wine 运行时', disabled: true }, ...state.wineRuntimes.map((item, index) => ({ value: String(index), label: item.app, disabled: item.provider !== selectedWine.provider }))]" @update:model-value="importing.selectWineRuntime" />
-            <button class="quiet-button" :disabled="importing.busy.value" @click="importing.chooseWineRuntime">选择其他 Wine 应用</button>
+            <button class="quiet-button" :disabled="importing.busy.value" @click="importing.chooseWineRuntime(false)">选择 Wine 应用</button>
+            <button class="quiet-button" :disabled="importing.busy.value" @click="importing.chooseWineRuntime(true)">选择运行时目录</button>
             <p v-if="state.wineRuntimeLabel" class="switching-option-note">{{ state.wineRuntimeLabel }}</p>
           </template>
-          <p class="switching-option-note">使用原有 Wine 容器及已安装运行时。</p>
+          <p class="switching-option-note">导入只登记已有游戏的位置，保留原有 Wine 容器及已安装运行时。</p>
         </template>
         <template v-else>
         <div class="install-path-field" :class="{ empty: !state.draft.path }"><FolderOpen :size="16" /><span :title="state.draft.path">{{ state.draft.path || '选择游戏的 EXE 文件' }}</span><button class="inline-command" :disabled="importing.busy.value" @click="importing.chooseExecutable"><MotionProgressRing v-if="state.picking" :size="14" aria-label="正在选择文件" />{{ state.picking ? '正在选择' : state.draft.path ? '更改' : '选择' }}</button></div>

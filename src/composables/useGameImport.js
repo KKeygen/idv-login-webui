@@ -294,7 +294,8 @@ export function useGameImport() {
     state.draft.path = candidate.path
     state.draft.source = 'wine'
     const matching = state.wineRuntimes.map((item, i) => item.provider === candidate.provider ? i : -1).filter(i => i >= 0)
-    state.wineRuntime = matching.length === 1 ? matching[0] : -1
+    const preferred = matching.find(i => state.wineRuntimes[i].app === candidate.preferred_runtime)
+    state.wineRuntime = preferred ?? (matching.length === 1 ? matching[0] : -1)
     state.wineRuntimePicker = ''
     state.wineRuntimeLabel = ''
   }
@@ -317,7 +318,7 @@ export function useGameImport() {
     resetWineSelection()
     state.draft.path = ''
     try {
-      const picker = await request('/native/pick-directory', { method: 'POST', body: { title: '选择 Wine 容器或游戏目录' } })
+      const picker = await request('/native/pick-directory', { method: 'POST', body: { title: '选择 Wine 容器、应用所在目录或游戏目录' } })
       const picked = await resolveTask(picker, '/native/task-status')
       if (picked.cancelled) return
       if (!picked.success) throw new Error(picked.error || '未能选择目录')
@@ -338,12 +339,12 @@ export function useGameImport() {
     if (state.wineCandidates.length === 1) selectWineCandidate(0)
   }
 
-  async function chooseWineRuntime() {
+  async function chooseWineRuntime(directory = false) {
     if (!wineSupported.value || busy.value || state.wineCandidate < 0) return
     state.picking = true
     state.error = ''
     try {
-      const picker = await request('/native/pick-executable', { method: 'POST', body: { title: '选择已安装的 Wine 或 CrossOver .app', file_filter: 'macOS 应用 (*.app)' } })
+      const picker = await request(directory ? '/native/pick-directory' : '/native/pick-executable', { method: 'POST', body: directory ? { title: '选择 Wine 运行时目录' } : { title: '选择已安装的 Wine 应用', file_filter: 'macOS 应用 (*.app)' } })
       const result = await resolveTask(picker, '/native/task-status')
       if (result.cancelled) return
       if (!result.success) throw new Error(result.error || '未能选择运行时')
