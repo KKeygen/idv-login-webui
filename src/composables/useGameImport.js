@@ -8,7 +8,7 @@ const pollers = new Map()
 const state = reactive({
   open: false, loading: false, picking: false, submitting: false, controlling: false,
   unavailable: false, uncertain: false, step: 0, mode: 'manual', error: '',
-  candidates: [], tasks: [], recentTasks: [], draft: { source: 'manual', game_id: '', path: '', distribution_id: -1 },
+  candidates: [], wineCandidates: [], wineRuntimes: [], wineScan: '', wineCandidate: -1, wineRuntime: -1, wineRuntimePicker: '', wineRuntimeLabel: '', tasks: [], recentTasks: [], draft: { source: 'manual', game_id: '', path: '', distribution_id: -1 },
 })
 let loadGeneration = 0
 let pickerGeneration = 0
@@ -56,6 +56,7 @@ export function useGameImport() {
   const app = useAppStore()
   const supported = computed(() => supportsNextFeverFeatures(app.state.backendVersion)
     && app.state.nativeCapabilities?.import_tasks_v1 === true && !state.unavailable)
+  const wineSupported = computed(() => app.state.nativeCapabilities?.macos_wine_import_v1 === true)
   const stableRouting = computed(() => supportsStableGameImport(app.state.backendVersion))
   const busy = computed(() => state.loading || state.picking || state.submitting || state.controlling)
   const pendingImports = computed(() => supported.value ? state.tasks.filter(task => task.status === 'pending') : [])
@@ -100,6 +101,7 @@ export function useGameImport() {
   })
   const canConfirm = computed(() => Boolean(state.draft.game_id && state.draft.path
     && (state.draft.source === 'fever' || /\.exe$/i.test(state.draft.path))
+    && (state.mode !== 'wine' || (state.wineScan && state.wineCandidate >= 0 && (state.wineRuntime >= 0 || state.wineRuntimePicker)))
     && (state.draft.source === 'fever' || manualDistributions.value.length <= 1 || selectedDistribution.value !== '-1')
     && !(stableRouting.value ? pendingFor(state.draft.game_id, selectedDistribution.value) : pendingImports.value.length)
     && !busy.value && !state.uncertain))
@@ -154,7 +156,7 @@ export function useGameImport() {
   }
 
   async function readManualDistributions() {
-    if (!stableRouting.value || !state.open || state.step !== 0 || state.mode !== 'manual' || !state.draft.game_id) return
+    if (!stableRouting.value || !state.open || state.step !== 0 || state.mode === 'fever' || !state.draft.game_id) return
     const generation = ++loadGeneration
     state.loading = true
     state.error = ''
@@ -199,11 +201,12 @@ export function useGameImport() {
     state.open = true
     if (state.uncertain) return
     openingPage = { view: app.state.view, gameId: app.state.gameId, distributionId: app.state.distributionId }
-    state.mode = source === 'fever' ? 'fever' : 'manual'
+    state.mode = source === 'fever' ? 'fever' : wineSupported.value ? 'wine' : 'manual'
+    resetWineSelection()
     state.step = 0
     state.draft = {
       source: 'manual', game_id: gameId || app.state.gameId || '', path: '',
-      distribution_id: stableRouting.value && state.mode === 'manual' && distributionId !== '' ? distributionId ?? -1 : -1,
+      distribution_id: stableRouting.value && state.mode !== 'fever' && distributionId !== '' ? distributionId ?? -1 : -1,
     }
     const result = await readState()
     if (!result || !state.open) return
@@ -217,21 +220,42 @@ export function useGameImport() {
     } else await readManualDistributions()
   }
 
+  function resetWineSelection() {
+    state.wineScan = ''
+    state.wineCandidates = []
+    state.wineRuntimes = []
+    state.wineCandidate = -1
+    state.wineRuntime = -1
+    state.wineRuntimePicker = ''
+    state.wineRuntimeLabel = ''
+  }
+
   function setMode(mode) {
     if (busy.value || state.step !== 0 || state.mode === mode) return
-    state.mode = mode === 'fever' ? 'fever' : 'manual'
+    state.mode = mode === 'fever' ? 'fever' : mode === 'wine' && wineSupported.value ? 'wine' : 'manual'
+    resetWineSelection()
     state.draft = { source: 'manual', game_id: app.state.gameId || '', path: '', distribution_id: -1 }
     state.error = ''
     return readManualDistributions()
   }
   function setGame(gameId) {
-    if (busy.value || state.step !== 0 || state.mode !== 'manual' || cmpGameId(gameId, state.draft.game_id)) return
+    if (busy.value || state.step !== 0 || state.mode === 'fever' || cmpGameId(gameId, state.draft.game_id)) return
+    if (state.mode === 'wine') {
+      resetWineSelection()
+      state.draft.path = ''
+    }
     state.draft.game_id = gameId
     state.draft.distribution_id = -1
     return readManualDistributions()
   }
   function setDistribution(distributionId) {
-    if (stableRouting.value && !busy.value && state.step === 0 && state.mode === 'manual') state.draft.distribution_id = distributionId
+    if (stableRouting.value && !busy.value && state.step === 0 && state.mode !== 'fever') {
+      if (state.mode === 'wine') {
+        resetWineSelection()
+        state.draft.path = ''
+      }
+      state.draft.distribution_id = distributionId
+    }
   }
   function selectCandidate(candidate) {
     if (busy.value || state.step !== 0) return
@@ -260,6 +284,75 @@ export function useGameImport() {
     } finally {
       if (generation === pickerGeneration) state.picking = false
     }
+  }
+
+  function selectWineCandidate(index) {
+    if (busy.value || state.mode !== 'wine') return
+    const candidate = state.wineCandidates[index]
+    if (!candidate) return
+    state.wineCandidate = index
+    state.draft.path = candidate.path
+    state.draft.source = 'wine'
+    const matching = state.wineRuntimes.map((item, i) => item.provider === candidate.provider ? i : -1).filter(i => i >= 0)
+    state.wineRuntime = matching.length === 1 ? matching[0] : -1
+    state.wineRuntimePicker = ''
+    state.wineRuntimeLabel = ''
+  }
+
+  function selectWineRuntime(index) {
+    if (busy.value) return
+    state.wineRuntime = Number(index)
+    state.wineRuntimePicker = ''
+    state.wineRuntimeLabel = ''
+  }
+
+  async function chooseWineFolder() {
+    if (!wineSupported.value || busy.value || !state.draft.game_id || state.mode !== 'wine') return
+    if (manualDistributions.value.length > 1 && selectedDistribution.value === '-1') {
+      state.error = '请先选择游戏版本。'
+      return
+    }
+    state.picking = true
+    state.error = ''
+    resetWineSelection()
+    state.draft.path = ''
+    try {
+      const picker = await request('/native/pick-directory', { method: 'POST', body: { title: '选择 Wine 容器或游戏目录' } })
+      const picked = await resolveTask(picker, '/native/task-status')
+      if (picked.cancelled) return
+      if (!picked.success) throw new Error(picked.error || '未能选择目录')
+      const scan = await request('/launcher-scan-wine', { method: 'POST', body: {
+        picker_task_id: picker.task_id, game_id: state.draft.game_id, distribution_id: Number(selectedDistribution.value),
+      } })
+      const result = await resolveTask(scan, '/native/task-status')
+      if (!result.success) throw new Error(result.error || '无法扫描 Wine 游戏')
+      state.wineScan = scan.task_id
+      state.wineCandidates = result.candidates || []
+      state.wineRuntimes = result.runtimes || []
+      if (!state.wineCandidates.length) state.error = '没有找到该游戏，请选择对应的 Wine 容器或游戏目录。'
+    } catch (error) {
+      state.error = error.message || '无法扫描 Wine 游戏。'
+    } finally {
+      state.picking = false
+    }
+    if (state.wineCandidates.length === 1) selectWineCandidate(0)
+  }
+
+  async function chooseWineRuntime() {
+    if (!wineSupported.value || busy.value || state.wineCandidate < 0) return
+    state.picking = true
+    state.error = ''
+    try {
+      const picker = await request('/native/pick-executable', { method: 'POST', body: { title: '选择已安装的 Wine 或 CrossOver .app', file_filter: 'macOS 应用 (*.app)' } })
+      const result = await resolveTask(picker, '/native/task-status')
+      if (result.cancelled) return
+      if (!result.success) throw new Error(result.error || '未能选择运行时')
+      state.wineRuntimePicker = picker.task_id
+      state.wineRuntimeLabel = result.path
+      state.wineRuntime = -1
+    } catch (error) {
+      state.error = error.message || '无法选择运行时。'
+    } finally { state.picking = false }
   }
 
   function next() { if (state.step === 0 && canConfirm.value) state.step = 1 }
@@ -345,6 +438,17 @@ export function useGameImport() {
     state.submitting = true
     state.error = ''
     try {
+      if (draft.source === 'wine') {
+        const result = await request('/launcher-import-wine', { method: 'POST', body: {
+          scan_task_id: state.wineScan, candidate_index: state.wineCandidate,
+          runtime_index: state.wineRuntime, runtime_picker_task_id: state.wineRuntimePicker,
+        } })
+        if (!result.success) throw new ApiError(result.error || '无法导入 Wine 游戏', 400, result)
+        state.open = false
+        app.notify('游戏已导入')
+        try { await refreshGames(result) } catch { app.notify('无法刷新游戏列表，请稍后重试。', 'warning') }
+        return
+      }
       const path = draft.source === 'fever' ? '/launcher-import-fever' : '/launcher-locate'
       const result = await request(path, {
         method: 'POST',
@@ -363,7 +467,9 @@ export function useGameImport() {
         requested_distribution_id: draft.distribution_id,
       }, fromPage)
     } catch (error) {
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+      if (draft.source === 'wine') {
+        state.error = importErrorMessage(error.message || '无法确认导入结果，请重试。')
+      } else if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
         if (!unavailable(error)) state.error = importErrorMessage(error.message)
       } else {
         // A lost response is not a failed write. Reattach before allowing any retry.
@@ -397,5 +503,5 @@ export function useGameImport() {
     state.loading = false; state.picking = false
   }
 
-  return { state: readonly(state), supported, stableRouting, busy, pendingImports, pendingFor, canConfirm, manualDistributions, selectedDistribution, distributionTitle, distributionCorrection, restore, openWizard, refreshSources, setMode, setGame, setDistribution, selectCandidate, chooseExecutable, next, back, submit, cancel, close, recoverSubmission, dispose }
+  return { state: readonly(state), supported, wineSupported, stableRouting, busy, pendingImports, pendingFor, canConfirm, manualDistributions, selectedDistribution, distributionTitle, distributionCorrection, restore, openWizard, refreshSources, setMode, setGame, setDistribution, selectCandidate, chooseExecutable, chooseWineFolder, selectWineCandidate, selectWineRuntime, chooseWineRuntime, next, back, submit, cancel, close, recoverSubmission, dispose }
 }
