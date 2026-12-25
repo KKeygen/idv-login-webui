@@ -5,7 +5,7 @@ import WinSwitch from './WinSwitch.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { Download, FileText, FolderOpen, Link, Save, Trash2 } from '@lucide/vue'
 import { ApiError, request, resourceUrl } from '../api'
-import { supportsNextFeverFeatures } from '../featureVersions'
+import { supportsHighDpiSettings, supportsNextFeverFeatures } from '../featureVersions'
 import { cmpGameId, useAppStore } from '../composables/useAppStore'
 import ModalShell from './ModalShell.vue'
 import MotionProgressRing from './MotionProgressRing.vue'
@@ -22,8 +22,8 @@ async function saveSetting(name, action) {
   try { await action() } catch { app.notify('当前游戏的设置未确认保存，请重新读取后重试', 'error') }
   finally { pendingSetting.value = '' }
 }
-const supported = reactive({ autoStart: true, autoClose: true, loginDelay: true, feverBridge: true })
-const form = reactive({ autoStart: false, autoClose: false, loginDelay: 0, feverForced: false, feverForceSupported: false })
+const supported = reactive({ autoStart: true, autoClose: true, loginDelay: true, feverBridge: true, highDpi: true })
+const form = reactive({ autoStart: false, autoClose: false, loginDelay: 0, feverForced: false, feverForceSupported: false, highDpiEnabled: false, highDpiConfigurable: false })
 const sections = [
   { id: 'basic', label: '基本信息' },
   { id: 'launch', label: '启动设置' },
@@ -58,6 +58,13 @@ const canUseFeverBridge = computed(() => (
   && installed.value
   && Number(distributionId.value) !== -1
 ))
+const canConfigureHighDpi = computed(() => (
+  supportsHighDpiSettings(app.state.backendVersion)
+  && supported.highDpi
+  && installed.value
+  && Boolean(installationId.value)
+  && form.highDpiConfigurable
+))
 
 function captureScope() {
   return {
@@ -90,6 +97,8 @@ function resetForm() {
   form.loginDelay = 0
   form.feverForced = false
   form.feverForceSupported = false
+  form.highDpiEnabled = false
+  form.highDpiConfigurable = false
 }
 async function optional(path, options, key) {
   try { return await request(path, options) }
@@ -115,11 +124,13 @@ async function load() {
   resetForm()
   const query = scopeQuery(scope)
   try {
-    const [start, close, delay, bridge] = await Promise.allSettled([
+    const [start, close, delay, bridge, highDpi] = await Promise.allSettled([
       optional('/get-game-auto-start', { query }, 'autoStart'),
       optional('/get-auto-close-state', { query }, 'autoClose'),
       optional('/get-login-delay', { query }, 'loginDelay'),
       canUseFeverBridge.value ? optional('/fever-bridge', { query }, 'feverBridge') : Promise.resolve(null),
+      supportsHighDpiSettings(app.state.backendVersion)
+        ? optional('/game-high-dpi', { query }, 'highDpi') : Promise.resolve(null),
     ])
     if (generation !== loadGeneration || !scopeMatches(scope)) return
     if (start.status === 'fulfilled' && start.value && 'enabled' in start.value) form.autoStart = Boolean(start.value.enabled)
@@ -129,12 +140,17 @@ async function load() {
       form.feverForceSupported = Boolean(bridge.value.configurable)
       form.feverForced = Boolean(bridge.value.forced)
     }
+    if (highDpi.status === 'fulfilled' && highDpi.value?.success === true
+      && highDpi.value.configurable === true && typeof highDpi.value.enabled === 'boolean') {
+      form.highDpiConfigurable = true
+      form.highDpiEnabled = highDpi.value.enabled
+    }
   } finally {
     if (generation === loadGeneration) loading.value = false
   }
 }
 watch(
-  [() => props.open, () => app.state.gameId, distributionId, installationId],
+  [() => props.open, () => app.state.gameId, distributionId, installationId, () => app.state.backendVersion],
   ([open]) => {
     loadGeneration += 1
     if (!open) {
@@ -188,6 +204,21 @@ async function toggleFeverForced() {
   if (scopeMatches(scope)) form.feverForced = Boolean(data.forced)
   app.notify('当前游戏的平台托管设置已保存', 'success')
 }
+async function toggleHighDpi() {
+  if (!canConfigureHighDpi.value) return
+  const scope = captureScope()
+  const enabled = !form.highDpiEnabled
+  const data = await request('/game-high-dpi', {
+    method: 'POST',
+    body: scopeQuery(scope, { enabled }),
+  })
+  if (data?.success !== true || data.configurable !== true || data.enabled !== enabled) {
+    throw new Error(data?.error || '高 DPI 设置未确认保存')
+  }
+  if (!scopeMatches(scope)) return
+  form.highDpiEnabled = data.enabled
+  app.notify('当前安装的高 DPI 设置已保存，下次启动游戏生效', 'success')
+}
 async function createShortcut() {
   const scope = captureScope()
   await app.mutate('shortcut', '/create-game-shortcut', {
@@ -232,6 +263,7 @@ async function createShortcut() {
         <template v-else>
           <label v-if="supported.autoStart" class="setting-row"><span><strong>工具启动后自动运行此游戏</strong><small>{{ installation?.path || '尚未选择游戏路径' }}</small></span><WinSwitch :model-value="form.autoStart" :disabled="Boolean(pendingSetting) || loading" @change="saveSetting('autoStart', setAutoStart)" /></label>
           <label v-if="supported.autoClose" class="setting-row"><span><strong>登录成功后自动关闭工具</strong><small>只应用于当前游戏</small></span><WinSwitch :model-value="form.autoClose" :disabled="Boolean(pendingSetting) || loading" @change="saveSetting('autoClose', toggleAutoClose)" /></label>
+          <label v-if="canConfigureHighDpi" class="setting-row"><span><strong>高 DPI 渲染</strong><small>仅应用于当前安装，下次启动游戏生效</small></span><WinSwitch :model-value="form.highDpiEnabled" :disabled="Boolean(pendingSetting) || loading" @change="saveSetting('highDpi', toggleHighDpi)" /></label>
           <label v-if="supported.loginDelay" class="field"><span>自动登录延迟（秒）</span><div class="inline"><input v-model.number="form.loginDelay" type="number" min="0" /><button class="ghost" @click="saveDelay"><Save :size="16" />保存</button></div></label>
           <label v-if="supported.feverBridge && form.feverForceSupported && canUseFeverBridge" class="setting-row"><span><strong>强制此游戏使用平台托管登录</strong><small>覆写当前游戏的默认登录方式判断</small></span><WinSwitch :model-value="form.feverForced" :disabled="Boolean(pendingSetting) || loading" @change="saveSetting('feverForced', toggleFeverForced)" /></label>
           </template>

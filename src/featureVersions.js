@@ -4,6 +4,7 @@ export const ACCOUNT_SWITCHING_VERSION = '6.3.2'
 const LAST_NATIVE_SAVE_TOGGLE_VERSION = [6, 3, 0]
 const HOTFIX_SETTINGS_VERSION = '6.3.4-stable'
 const GAME_IMPORT_ROUTING_VERSION = '6.3.4-stable'
+const HIGH_DPI_SETTINGS_VERSION = '6.3.5-stable'
 const RELEASE_STAGES = { beta: 0, rc: 1, stable: 2 }
 
 function parseToolVersion(version) {
@@ -38,6 +39,10 @@ export function supportsStableGameImport(version) {
 
 export function supportsHotfixSettings(version) {
   return supportsStableFeature(version, HOTFIX_SETTINGS_VERSION)
+}
+
+export function supportsHighDpiSettings(version) {
+  return supportsStableFeature(version, HIGH_DPI_SETTINGS_VERSION)
 }
 
 export function supportsAccountSwitching(version) {
