@@ -2852,6 +2852,14 @@ button.reveal-pointer-active:not([data-reveal="off"]):active::after,
 .game-import-summary dt { color: var(--muted); }
 .game-import-summary dd { margin: 0; overflow-wrap: anywhere; }
 .game-import-candidates { max-height: 280px; }
+.wine-game-candidate small { overflow-wrap: anywhere; }
+.wine-runtime-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wine-runtime-path { overflow-wrap: anywhere; }
+.wine-runtime-help { display: grid; gap: 8px; margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--sw-surface-subtle); color: var(--muted); font-size: 12px; line-height: 1.65; }
+.wine-runtime-help strong { color: #f4f5f7; font-size: 13px; }
+.wine-runtime-help p { margin: 0; }
+.wine-runtime-help .text-button { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+
 .game-tab-import-badge { position: absolute; z-index: 2; right: 2px; bottom: 2px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid #ffffff24; border-radius: 50%; background: #202020; pointer-events: none; }
 .launch-import-progress { display: grid; height: 44px; place-items: center; }
 .launch-import-progress.can-cancel { margin-right: 44px; }
