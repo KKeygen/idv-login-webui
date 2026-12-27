@@ -7,7 +7,7 @@ const MAX_RETAINED_IMAGES = 24
 
 function isLocalFrontend(locationLike = globalThis.location) {
   const hostname = String(locationLike?.hostname || '').toLowerCase()
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
+  return ['localhost', '127.0.0.1', '127.0.0.2', '::1', '[::1]'].includes(hostname)
 }
 
 function storageFor(locationLike = globalThis.location, storage = globalThis.localStorage) {

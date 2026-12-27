@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cmpGameId, initialViewFromSearch, normalizeGames } from '../src/composables/useAppStore'
 import { gameRailTabKey, mergeGameRailTabs, readGameRailState, rememberedGameRailTab, writeGameRailState } from '../src/gameRailStorage'
 import { cacheCatalog, cacheLauncherVisual, preloadLauncherImages, readCatalogCache, readLauncherVisual } from '../src/launcherCache'
-import { resourceUrl } from '../src/api'
+import { openExternal, request, resourceUrl } from '../src/api'
 import GameRail from '../src/components/GameRail.vue'
 
 describe('game compatibility', () => {
@@ -66,9 +66,9 @@ describe('localhost launcher visual cache', () => {
     return { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value) }
   }
 
-  it('reuses catalog and full launcher visual payload without installation state', () => {
+  it.each(['localhost', '127.0.0.1', '127.0.0.2'])('reuses launcher cache at %s without installation state', (hostname) => {
     const target = storage()
-    const location = { hostname: 'localhost' }
+    const location = { hostname }
     cacheCatalog({ catalog: [{ game_id: 'h55', launcher: { icon: 'i' } }], catalog_all: [] }, { storage: target, location })
     cacheLauncherVisual({
       game_id: 'aec-example-g-h55',
@@ -101,5 +101,32 @@ describe('Qt scheme compatibility', () => {
     expect(resourceUrl('https://example.com/a.png')).toBe('https://example.com/a.png')
     globalThis.window = { location: { protocol: 'idvlogin:' } }
     expect(resourceUrl('https://example.com/a.png')).toBe('idvlogin://cdn/https/example.com/a.png')
+  })
+})
+
+
+describe('local launcher links', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(['https://localhost', 'https://127.0.0.2', 'idvlogin://app'])('uses the tool API at %s', async (origin) => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) })
+    const open = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('window', { location: new URL(`${origin}/_idv-login/index`), open })
+    openExternal('https://example.com/help')
+    const url = fetch.mock.calls[0][0]
+    expect(url.href).toBe(`${origin}/_idv-login/open-external-url?url=https%3A%2F%2Fexample.com%2Fhelp`)
+    expect(open).not.toHaveBeenCalled()
+    await request('/games')
+    expect(fetch.mock.calls[1][0].href).toBe(`${origin}/_idv-login/games`)
+  })
+
+  it('keeps browser handling for a remote preview', () => {
+    const open = vi.fn()
+    vi.stubGlobal('fetch', vi.fn())
+    vi.stubGlobal('window', { location: new URL('https://example.com/preview'), open })
+    openExternal('https://example.com/help')
+    expect(open).toHaveBeenCalledWith('https://example.com/help', '_blank', 'noopener,noreferrer')
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

@@ -564,7 +564,7 @@ function downloadPhaseLabel(phase, fallback = '正在处理…') {
         :import-controlling="importing.state.controlling"
         :accent="!selectedImport && !downloadActive && launcherReady && !app.state.busy"
         :brand-style="brandButtonStyle"
-        :locate-visible="!installed && !canImportFever && Boolean(distribution?.can_download)"
+        :locate-visible="!importing.wineSupported.value && !installed && !canImportFever && Boolean(distribution?.can_download)"
         :locate-disabled="Boolean(app.state.busy)"
         @cancel-import="importing.cancel(selectedImport)"
         @settings="gameSettingsOpen = true"
@@ -575,6 +575,7 @@ function downloadPhaseLabel(phase, fallback = '正在处理…') {
             <span class="download-control-label"><Play v-if="downloadDisplay.action === 'resume'" :size="18" /><Pause v-else-if="downloadDisplay.action === 'pause'" :size="18" />{{ downloadDisplay.actionLabel }}</span>
           </button>
           <button v-else-if="!launcherReady" class="primary large" disabled><MotionProgressRing :size="20" aria-label="正在读取游戏状态" />正在读取游戏状态…</button>
+          <button v-else-if="!installed && importing.wineSupported.value" class="primary large" :disabled="Boolean(app.state.busy)" @click="locate"><FolderOpen />导入游戏</button>
           <button v-else-if="(installed && needsUpdate) || canRepairMissing" class="primary large" :disabled="Boolean(app.state.busy)" @click="update"><MotionProgressRing v-if="app.state.busy === 'update'" :size="18" :aria-label="canRepairMissing ? '正在修复游戏' : '正在更新游戏'" /><Download v-else />{{ app.state.busy === 'update' ? (canRepairMissing ? '正在修复…' : '正在更新…') : canRepairMissing ? '修复游戏' : '更新游戏' }}</button>
           <button v-else-if="installed" class="primary large" :disabled="Boolean(app.state.busy)" @click="start"><MotionProgressRing v-if="app.state.busy === 'start'" :size="20" aria-label="正在启动游戏" /><Play v-else />{{ app.state.busy === 'start' ? '正在启动…' : '开始游戏' }}</button>
           <button v-else-if="canImportFever" class="primary large" :disabled="Boolean(app.state.busy)" @click="importFever"><MotionProgressRing v-if="app.state.busy === 'fever'" :size="20" aria-label="正在导入" /><Download v-else />导入游戏</button>
