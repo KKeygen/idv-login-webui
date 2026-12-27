@@ -62,7 +62,7 @@ export function openExternal(url) {
 
   if (
     window.location.protocol === 'idvlogin:' ||
-    window.location.hostname === 'localhost'
+    ['localhost', '127.0.0.1', '127.0.0.2', '::1', '[::1]'].includes(window.location.hostname)
   ) {
     request('/open-external-url', {
       query: { url },

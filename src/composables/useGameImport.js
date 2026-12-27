@@ -8,7 +8,7 @@ const pollers = new Map()
 const state = reactive({
   open: false, loading: false, picking: false, submitting: false, controlling: false,
   unavailable: false, uncertain: false, step: 0, mode: 'manual', error: '',
-  candidates: [], wineCandidates: [], wineRuntimes: [], wineScan: '', wineCandidate: -1, wineRuntime: -1, wineRuntimePicker: '', wineRuntimeLabel: '', tasks: [], recentTasks: [], draft: { source: 'manual', game_id: '', path: '', distribution_id: -1 },
+  candidates: [], wineCandidates: [], wineRuntimes: [], wineManaged: false, wineScan: '', wineCandidate: -1, wineRuntime: -1, wineRuntimePicker: '', wineRuntimeLabel: '', tasks: [], recentTasks: [], draft: { source: 'manual', game_id: '', path: '', distribution_id: -1 },
 })
 let loadGeneration = 0
 let pickerGeneration = 0
@@ -221,6 +221,7 @@ export function useGameImport() {
   }
 
   function resetWineSelection() {
+    state.wineManaged = app.state.nativeCapabilities?.macos_bundled_wine_v1 === true
     state.wineScan = ''
     state.wineCandidates = []
     state.wineRuntimes = []
@@ -330,6 +331,7 @@ export function useGameImport() {
       state.wineScan = scan.task_id
       state.wineCandidates = result.candidates || []
       state.wineRuntimes = result.runtimes || []
+      state.wineManaged = result.runtime_managed === true
       if (!state.wineCandidates.length) state.error = '没有找到该游戏，请选择对应的 Wine 容器或游戏目录。'
     } catch (error) {
       state.error = error.message || '无法扫描 Wine 游戏。'

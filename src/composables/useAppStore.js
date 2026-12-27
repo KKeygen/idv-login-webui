@@ -243,30 +243,31 @@ async function loadGames() {
       const health = await request('/health')
       if (health?.status !== 'ok') throw new Error('启动器后端尚未就绪')
       state.backendVersion = typeof health.version === 'string' ? health.version : ''
-      const data = await request('/list-games')
-      if (data?.success === false) throw new Error(data.error || '获取游戏列表失败')
       state.connection = 'connected'
-      const preferFeatured = preferFeaturedCatalog ?? (!state.gameId && !state.railTabs.length)
-      const normalized = normalizeGames(data, { preferFeatured })
-      preferFeaturedCatalog = preferFeatured && !normalized.records.length
-      state.games = normalized.merged
-      state.catalog = normalized.catalog
-      preloadLauncherImages(state.games, { limit: 8 })
-      pruneUninstalledRailGames()
-      cacheCatalog(data)
-      const queryId = new URLSearchParams(location.search).get('game_id') || ''
-      const remembered = state.rememberedGame || rememberedGameRailTab(state.railTabs, state.lastRailTabKey, state.games)
-      if (!state.gameId) {
-        state.gameId = queryId || remembered?.game_id || normalized.records[0]?.game_id || normalized.merged[0]?.game_id || ''
-        if (remembered && cmpGameId(remembered.game_id, state.gameId)) state.distributionId = String(remembered.distribution_id ?? '')
-      }
-      rememberCurrentGame()
-      return data
     } catch (error) {
       state.connection = 'disconnected'
       state.backendVersion = ''
       throw error
     }
+
+    const data = await request('/list-games')
+    if (data?.success === false) throw new Error(data.error || '获取游戏列表失败')
+    const preferFeatured = preferFeaturedCatalog ?? (!state.gameId && !state.railTabs.length)
+    const normalized = normalizeGames(data, { preferFeatured })
+    preferFeaturedCatalog = preferFeatured && !normalized.records.length
+    state.games = normalized.merged
+    state.catalog = normalized.catalog
+    preloadLauncherImages(state.games, { limit: 8 })
+    pruneUninstalledRailGames()
+    cacheCatalog(data)
+    const queryId = new URLSearchParams(location.search).get('game_id') || ''
+    const remembered = state.rememberedGame || rememberedGameRailTab(state.railTabs, state.lastRailTabKey, state.games)
+    if (!state.gameId) {
+      state.gameId = queryId || remembered?.game_id || normalized.records[0]?.game_id || normalized.merged[0]?.game_id || ''
+      if (remembered && cmpGameId(remembered.game_id, state.gameId)) state.distributionId = String(remembered.distribution_id ?? '')
+    }
+    rememberCurrentGame()
+    return data
   })().finally(() => { gamesLoadRequest = null })
   return gamesLoadRequest
 }

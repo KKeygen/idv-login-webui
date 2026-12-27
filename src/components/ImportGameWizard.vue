@@ -21,9 +21,9 @@ const distributionOptions = computed(() => importing.manualDistributions.value.m
   value: String(item.distribution_id), label: importing.distributionTitle(state.draft.game_id, item.distribution_id),
 })))
 const selectedWine = computed(() => state.wineCandidates[state.wineCandidate])
-const selectedRuntime = computed(() => state.wineRuntimeLabel || state.wineRuntimes[state.wineRuntime]?.app || '')
-const availableRuntime = computed(() => state.wineRuntimes.some(item => item.provider === selectedWine.value?.provider))
-const metalSharpRelease = 'https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0'
+const matchingRuntimes = computed(() => state.wineRuntimes.filter(item => item.provider === selectedWine.value?.provider))
+const selectedRuntime = computed(() => state.wineManaged ? '工具内置 Wine' : state.wineRuntimeLabel || state.wineRuntimes[state.wineRuntime]?.app || '')
+const metalSharpReleases = 'https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0'
 const dismissible = computed(() => !state.submitting && !state.picking && !state.controlling)
 function selected(candidate) {
   return state.draft.source === 'fever' && cmpGameId(candidate.game_id, state.draft.game_id)
@@ -54,35 +54,31 @@ function distributionFor(result) {
           <WinSelect id="import-distribution-id" :model-value="importing.selectedDistribution.value" placeholder="请选择游戏版本" :disabled="importing.busy.value" :options="distributionOptions" @update:model-value="importing.setDistribution" />
         </template>
         <template v-if="state.mode === 'wine'">
-          <div class="install-path-field">
-            <FolderOpen :size="16" />
-            <span>已有游戏所在的 Wine 容器或文件夹</span>
-            <button class="inline-command" :disabled="importing.busy.value || !state.draft.game_id" @click="importing.chooseWineFolder">
-              <MotionProgressRing v-if="state.picking && !selectedWine" :size="14" aria-label="正在查找游戏" />{{ state.picking && !selectedWine ? '正在查找…' : '选择目录' }}
-            </button>
-          </div>
+          <div class="install-path-field"><FolderOpen :size="16" /><span>选择已有游戏的容器或游戏文件夹</span><button class="inline-command" :disabled="importing.busy.value || !state.draft.game_id" @click="importing.chooseWineFolder"><MotionProgressRing v-if="state.picking && !selectedWine" :size="14" aria-label="正在查找游戏" />{{ state.picking && !selectedWine ? '正在查找…' : '选择目录' }}</button></div>
           <div v-if="state.wineCandidates.length" class="switching-table-wrap game-import-candidates">
-            <label v-for="(candidate, index) in state.wineCandidates" :key="candidate.path" class="install-path-field wine-game-candidate">
+            <label v-for="(candidate, index) in state.wineCandidates" :key="candidate.path" class="install-path-field">
               <input type="radio" name="wine-candidate" :checked="state.wineCandidate === index" :disabled="importing.busy.value" @change="importing.selectWineCandidate(index)" />
               <span><strong>{{ candidate.bottle }}</strong> · {{ candidate.provider === 'crossover' ? 'CrossOver' : 'Wine' }}<br /><small :title="candidate.path">{{ candidate.path }}</small></span>
             </label>
           </div>
-          <template v-if="selectedWine">
+          <template v-if="selectedWine && !state.wineManaged">
             <label class="game-import-game-label" for="wine-runtime">游戏运行时</label>
-            <WinSelect id="wine-runtime" :model-value="String(state.wineRuntime)" :disabled="importing.busy.value" :options="[{ value: '-1', label: availableRuntime ? '选择 Wine 运行时' : '未找到对应的运行时', disabled: true }, ...state.wineRuntimes.map((item, index) => ({ value: String(index), label: item.app, disabled: item.provider !== selectedWine.provider }))]" @update:model-value="importing.selectWineRuntime" />
+            <WinSelect id="wine-runtime" :model-value="String(state.wineRuntime)" :disabled="importing.busy.value" :options="[{ value: '-1', label: matchingRuntimes.length ? '选择 Wine 运行时' : '未找到对应的运行时', disabled: true }, ...state.wineRuntimes.map((item, index) => ({ value: String(index), label: item.app, disabled: item.provider !== selectedWine.provider }))]" @update:model-value="importing.selectWineRuntime" />
             <div class="wine-runtime-actions">
               <button class="quiet-button" :disabled="importing.busy.value" @click="importing.chooseWineRuntime(false)">选择 Wine 应用</button>
               <button class="quiet-button" :disabled="importing.busy.value" @click="importing.chooseWineRuntime(true)">选择运行时目录</button>
             </div>
             <p v-if="state.wineRuntimeLabel" class="switching-option-note wine-runtime-path">{{ state.wineRuntimeLabel }}</p>
-            <p v-else-if="!availableRuntime && selectedWine.provider === 'crossover'" class="switching-option-note">请选择原来使用的 CrossOver 应用。</p>
+            <div v-if="!matchingRuntimes.length && !selectedRuntime && selectedWine.provider === 'wine'" class="wine-runtime-help">
+              <strong>还没有安装 Wine？</strong>
+              <p>下载已签名的 MetalSharp Wine，解压后将应用拖入「应用程序」。macOS 27 及以上可选择 ARM64 版，macOS 15–26 选择 x86_64 版。然后在这里选择应用。</p>
+              <button class="text-button" type="button" @click="openExternal(metalSharpReleases)">获取 MetalSharp Wine <ExternalLink :size="14" /></button>
+            </div>
+            <p v-else-if="!matchingRuntimes.length && selectedWine.provider === 'crossover' && !selectedRuntime" class="switching-option-note">这是 CrossOver 容器，请选择原有 CrossOver 应用。</p>
           </template>
-          <div v-if="!selectedWine || (selectedWine.provider === 'wine' && !availableRuntime && !selectedRuntime)" class="wine-runtime-help">
-            <strong>需要安装 Wine？</strong>
-            <p>从官方发行页下载签名公证的 MetalSharp Wine，解压后将应用拖入「应用程序」。macOS 27 及以上可选 ARM64 版，macOS 15–26 可选 x86_64 版。安装游戏后，回到这里导入。</p>
-            <button class="text-button" type="button" @click="openExternal(metalSharpRelease)">下载 MetalSharp Wine <ExternalLink :size="14" /></button>
-          </div>
-          <p class="switching-option-note">导入只登记已有游戏的位置，保留原有容器和运行时。</p>
+          <p v-if="!selectedWine && !state.wineManaged" class="switching-option-note">尚未安装 Wine？<button class="text-button" type="button" @click="openExternal(metalSharpReleases)">获取 MetalSharp Wine <ExternalLink :size="14" /></button>。先使用 Wine 安装游戏，再选择对应游戏的容器。</p>
+          <p v-if="state.wineManaged" class="switching-option-note">使用工具内置 Wine，自动创建独立运行环境。游戏文件保留在原位置。</p>
+          <p v-else class="switching-option-note">导入只登记已有游戏的位置，保留原有 Wine 容器及已安装运行时。</p>
         </template>
         <template v-else>
         <div class="install-path-field" :class="{ empty: !state.draft.path }"><FolderOpen :size="16" /><span :title="state.draft.path">{{ state.draft.path || '选择游戏的 EXE 文件' }}</span><button class="inline-command" :disabled="importing.busy.value" @click="importing.chooseExecutable"><MotionProgressRing v-if="state.picking" :size="14" aria-label="正在选择文件" />{{ state.picking ? '正在选择' : state.draft.path ? '更改' : '选择' }}</button></div>
@@ -100,7 +96,7 @@ function distributionFor(result) {
     </section>
     <section v-else class="switching-game-section">
       <h3>确认导入</h3>
-      <dl class="game-import-summary"><dt>游戏</dt><dd>{{ selectedTitle }}</dd><template v-if="selectedDistributionTitle"><dt>游戏版本</dt><dd>{{ selectedDistributionTitle }}</dd></template><dt>来源</dt><dd>{{ state.draft.source === 'fever' ? '发烧游戏平台' : state.draft.source === 'wine' ? 'Wine 游戏' : '选择 EXE' }}</dd><dt>路径</dt><dd>{{ state.draft.path }}</dd><template v-if="state.draft.source === 'wine'"><dt>容器</dt><dd>{{ selectedWine?.prefix }}</dd><dt>运行时</dt><dd>{{ selectedRuntime }}</dd></template></dl>
+      <dl class="game-import-summary"><dt>游戏</dt><dd>{{ selectedTitle }}</dd><template v-if="selectedDistributionTitle"><dt>游戏版本</dt><dd>{{ selectedDistributionTitle }}</dd></template><dt>来源</dt><dd>{{ state.draft.source === 'fever' ? '发烧游戏平台' : state.draft.source === 'wine' ? 'Wine 游戏' : '选择 EXE' }}</dd><dt>路径</dt><dd>{{ state.draft.path }}</dd><template v-if="state.draft.source === 'wine'"><dt>容器</dt><dd>{{ state.wineManaged ? '自动创建独立环境' : selectedWine?.prefix }}</dd><dt>运行时</dt><dd>{{ selectedRuntime }}</dd></template></dl>
     </section>
     </StepTransition>
     <p v-if="state.error" class="switching-validation" role="alert">{{ state.error }}</p>
